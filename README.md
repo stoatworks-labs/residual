@@ -21,6 +21,8 @@ So this is the codec (a block-matching motion estimator, closed-loop prediction 
 decoder's own reconstructed frame, a quantised 8×8 DCT residual and a GOP), plus controls
 that each break one piece of it, so every datamosh look is a named failure of a named stage.
 
+The [project page](https://stoatworks-labs.com/software/residual/) has the downloads, the [user guide](https://stoatworks-labs.com/software/residual/guide/) and the video.
+
 ![Sixteen frames after a hard cut with Drop I on All and Residual Gain at zero: the old scene's texture and its yellow disc, block-copied along by the new scene's motion vectors](docs/hero.png)
 
 <sub>The demo card through the plugin, rendered by its own offline harness (`rstest --out`)
