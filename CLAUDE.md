@@ -29,10 +29,20 @@ GOP logic or anything that reads or writes an integer texture.
 
 ## Verify
 - Everything: `tools/verify.sh` (fresh **universal** Release build + every
-  check + the sweep + plist, codesign and oxbow, a few minutes)
+  check + the codec checks again at `--repeat 3` + the sweep + the pipe + plist,
+  codesign and oxbow + the Arena presets, a few minutes). v0.1.1's run: "all
+  checks passed" in 14 steps, 325 assertions in the checks step, 283 in
+  `repeat 3`; oxbow skipped (none built beside the worktree)
 - Every check in one process: `./build/rstest --transform --vectors --lossless
-  --mosh --gop --drift --resize --onset --negative`
+  --mosh --gop --drift --resize --onset --negative --repeats --glstate
+  --construct --alpha`
+- Any check, render, pipe or bench with every instant drawn N times at one
+  SetTime, as Resolume draws: `--repeat N` (verify.sh and ctest `repeat3` run the
+  seven codec checks at 3)
 - Or through ctest, one per check: `ctest --test-dir build --output-on-failure`
+- The Arena presets are current: verify.sh's "Arena presets" step runs the kit's
+  `arena_presets.py build . --check` (kit path overridable with
+  `ARENA_PRESETS_KIT`; skipped loudly without the backend checkout)
 - The pipe: `tools/verify.sh`'s `pipe` step round-trips 5 frames at Q 0 (source
   back, right way up), drops a trailing partial frame, refuses an unknown cue
 - No dead controls: `python3 tools/sweep.py` (`--size WxH`, `--frames N`)
@@ -51,7 +61,11 @@ Each check, one line each:
 | `--drift` | closed-loop error grows by exactly one code a frame under the quantiser's dead zone, for 31 frames |
 | `--resize` | a resize mid-run restarts with an I-frame and never shows a cleared reference |
 | `--onset` | the first onset after a clip trigger drops an I-frame; the primed detector fires neither on frame 0 nor at the clock jump |
-| `--negative` | seven perturbations of the model, asserted to **fail** |
+| `--repeats` | an instant drawn two or three times (seconds and ms clocks) is the instant drawn once, **byte for byte**, every I-frame, drop and onset too; a stopped clock and a host with no SetTime still code frames |
+| `--glstate` | a busy host (blending, scissor, culling, eight textures, a program, pixel buffers) gets every state back on every frame, and the same picture as a quiet host, **bitwise** |
+| `--construct` | the process's first constructor under 1 ms and no disk, with a quote in the log path too (a fresh process via the internal `--construct-probe DIR`) |
+| `--alpha` | on a premultiplied keyed clip no channel exceeds its alpha, moshed or not; an opaque clip is the decoded frame |
+| `--negative` | eight perturbations of the model, asserted to **fail** (the eighth: no repeat guard) |
 
 ## Notes
 - **Every frame of codec state is an INTEGER texture** (`GL_RGBA8UI`, `GL_R8UI`,
@@ -78,7 +92,29 @@ Each check, one line each:
   the reference is a picture.
 - **The onset detector counts frames, not seconds.** Nothing time-like reaches a
   shader, a phase or a filter, so the clock trap the fleet measured (499 million
-  ms) has nothing here to spring.
+  ms) has nothing here to spring. The host time is only compared, for the
+  repeat guard, never multiplied or accumulated.
+- **Repeat draws:** Resolume draws every instant 2+ times (preview, output,
+  thumbnails) at one SetTime. A draw whose host time moved less than
+  `kRepeatSeconds` (0.0005) since the last CODED draw, at the same size, is a
+  repeat: it composites the last decoded frame and returns BEFORE the controls
+  are read, `ensureBuffers`, the search, the decision and the readback. New
+  per-frame work goes after the guard. More than `kMaxRepeats` (8) in a row is a
+  stopped clock and codes again. Before it, every draw was a P-frame (216 of
+  288 frames differed in `--repeats`).
+- **`HostGLState` (`GLState.h`)** wraps InitGL and ProcessOpenGL: the host's
+  viewport, program, vertex array, array/pack/unpack buffers, framebuffers,
+  active unit, units 0-4 and the four enables are put back on exit. While
+  coding, blend, depth, scissor and cull are off and the pixel buffers unbound:
+  a host's blend spoiled the float DCT targets, a bound unpack buffer failed
+  every allocation. The SDK's scoped bindings put back 0, not what they found.
+- **The composite clamps colour to alpha** (`min( d.rgb, d.a )`, in integers,
+  before the conversion): premultiplied out, so colour past alpha was light
+  added to the layers beneath a keyed clip. Opaque output is byte-identical.
+- **`diag::init` touches no disk** (the constructor calls it): the folder
+  (mkdir(2), never a shell), the file and the build line wait for the first line
+  logged. A constructor must not shell out or touch the disk; `installBundled`
+  is the one exception, and only inside Arena/Avenue.
 - **Reserved GLSL words**: `patch sample input output filter common active half
   layout flat`. `half` was the first thing this repo tripped on.
 - **GLSL `%`, `/` and `>>` are not to be trusted on negative ints.** `fd2()`
@@ -100,19 +136,48 @@ Each check, one line each:
 - macOS build must be universal. Verify with `lipo`, never the build log.
 - FFGL id is `RS01`, type `effect`, name `SW Residual`.
 - Test hooks: `SetOpenLoopForTest`, `SetTieBreakForTest`,
-  `SetReadbackForTest`, `Onset::SetPrimedForTest`, `ReadDecodedForTest`,
-  `ReadVectorsForTest`, and the `LastXxxForTest` frame facts.
+  `SetReadbackForTest`, `SetRepeatGuardForTest`, `Onset::SetPrimedForTest`,
+  `ReadDecodedForTest`, `ReadVectorsForTest`, and the `LastXxxForTest` frame facts.
+- Version 0.1.1 is in `CMakeLists.txt` (`project( … VERSION )`); verify.sh's plist
+  step reads it from there.
+
+## Arena presets
+- Six in Resolume's own menu (`presets/arena/Video Effects/SW Residual/`):
+  Classic Mosh, Bloom, Slow Heal, Crushed, Melt, Mosh on the Beat. No Preset
+  control, so all are Arena-only. Ledger key `RS01`
+  (`arena_presets_embed(residual_core … RS01)` in CMakeLists.txt).
+- **Edit `presets/arena.json` by hand**, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, which `cmake/ArenaPresets.cmake` compiles in.
+  Commit both: the build only embeds the XML. Choices by option NAME, looked up
+  in `presets/arena-schema.json`; controls a preset doesn't name get their
+  defaults.
+- `keep`: Search Range, Audio, Show Vectors, Mix, Opacity. Refresh and the About
+  block are never carried.
+- `presets/arena-schema.json` is `arena_presets.py harvest` against a running
+  Arena; redo it when a control changes. `check` and `shots` need Arena
+  restarted on the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by
+  the kit's `sync.sh`; edit the master. The constructor calls `installBundled`,
+  which writes only inside Arena/Avenue, once per process;
+  `STOATWORKS_ARENA_PRESETS=off` stops it.
 
 ## Not done yet
-- **Never loaded into Resolume on macOS.** The Windows CI build of v0.1.0 passed the
+- **v0.1.1 in Resolume on macOS: only the presets** (Arena 7.29, all six listed
+  and recalled exactly through REST, `arena_presets.py check`; drawn as stills,
+  not checked moving). The repeat guard, GL state, alpha clamp and constructor
+  fixes are proven by the harness, not in Arena. v0.1.1 on Windows:
+  WINDOWS_PENDING.
+- v0.1.0 was never loaded into Resolume on macOS. The Windows CI build of v0.1.0 passed the
   Arena gate 8 of 9 on win-lab (Arena 7.27.1, llvmpipe) on 2026-09-23; the ninth read
   Search Range, Half Pel, Scene Cut, Scene Threshold and Drop I dead on the gate's
   still picture, and `tools/sweep.py` proves them live.
 - No 4:2:0 chroma subsampling (Co/Cg are coded at full resolution with their own
-  quantiser), no B-frames, no factory presets, no OpenFX port. The browser demo is below.
+  quantiser), no B-frames, no Preset control, no OpenFX port. The browser demo is below.
 - Never run on Intel. CI runs the nine suites and the sweep on GitHub's GPU-less
   macOS runner (Apple's software rasteriser), green; the plugin also rendered on
-  llvmpipe in the Arena gate.
+  llvmpipe in the Arena gate. v0.1.1's new ctest entries (`repeats`, `glstate`,
+  `construct`, `alpha`, `repeat3`) haven't run in CI yet.
 
 ## Diagnostics
 
@@ -123,8 +188,10 @@ Resolume).
     %LOCALAPPDATA%\residual\logs\residual.YYYY-MM-DD.log  (Windows)
 
 It records the build, the GL driver, which shader failed to compile if one did,
-every resize (which restarts the GOP), and at frame 60 the host's clock, the
-block grid and the motion-compensated SAD.
+every resize (which restarts the GOP), the preset installer's one line inside
+Resolume, and at frame 60 the host's clock, the repeated draws so far, the
+block grid and the motion-compensated SAD. The folder and file are made on the
+first line logged, never by `diag::init` in the constructor.
 
 ## Browser demo
 

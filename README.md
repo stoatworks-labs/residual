@@ -3,9 +3,11 @@
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
 > (Anthropic), directed and reviewed by a human author. The claims here are measured, not just
 > asserted, by an offline harness that drives the real plugin code, and most of them are bitwise.
-> **It has never been loaded into Resolume on macOS.** On Windows, a build of v0.1.0 loads,
-> registers and renders in Resolume Arena 7.27.1 with every control as declared, on software
-> rendering. What's been measured, and how, is under [Status](#status).
+> **On macOS, Resolume has only checked v0.1.1's presets:** in Arena 7.29 it loads, all six are
+> listed and each recalls exactly through Arena's REST API, and each was drawn there as a still on
+> a test picture, never watched moving. On Windows, a build of v0.1.0 loads, registers and renders
+> in Resolume Arena 7.27.1 with every control as declared, on software rendering. v0.1.1 on
+> Windows: WINDOWS_PENDING. What's been measured, and how, is under [Status](#status).
 
 Datamosh for Resolume Arena and Avenue, built as a working video codec so that it can go wrong
 properly.
@@ -147,6 +149,40 @@ that off). The page lists every difference at the bottom.
 - **Show Vectors**: draw the vector field over the picture.
 - **Mix**: crossfade with the untouched clip.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the effect's panel) has
+six for SW Residual. There's no Preset control in the plugin, so all six are Arena-only:
+
+- **Classic Mosh**: Drop I on All and Residual Gain at 0, the rest at the defaults. At a cut
+  the old picture carries on, moved by the new clip's motion.
+- **Bloom**: Classic Mosh with Vector Hold at 30 frames and Vector Scale at 2×. One frame's
+  motion, doubled, applied again and again: the bloom in the picture above.
+- **Slow Heal**: Drop I on All with Residual Gain just above zero (a gain of 0.1). The mosh
+  takes hold at a cut and then heals a little every frame instead of snapping clean.
+- **Crushed**: an honest codec (every I-frame arrives, gain 1.0) at a brutal quantiser: Q 0.85
+  and Chroma Q 0.9 (steps of about 223 and 294), 32-pixel blocks, an I-frame only every 120
+  frames. Big flat blocks, banded colour and a picture that drifts away between I-frames and
+  snaps back at each one.
+- **Melt**: Classic Mosh with Half Pel on, Vector Hold at 8 and Vector Scale at 1.5×. Every
+  half-pixel copy averages its neighbours, so the carried picture softens as it travels.
+- **Mosh on the Beat**: Drop I on On Onset, Residual Gain at 0.1 (a gain of 0.2), a GOP of 60
+  and Scene Threshold at 8 codes a pixel (the default is 11.3), so softer cuts count. A hit
+  arms a drop, the next I-frame after it never arrives, and the small gain heals the mosh over
+  the following frames. It needs a source picked in Audio.
+
+Each one puts every control it doesn't name back to its default, apart from the five it leaves
+alone (below). The moshes show best at a cut, so put the effect on the layer and trigger
+another clip. There's nothing to install: the first
+time Arena or Avenue loads Residual, it writes them into `Documents/Resolume Arena/Presets/Video
+Effects/SW Residual/` (Avenue's own folders in Avenue) before Resolume reads that folder.
+Loaded anywhere but Resolume, it writes nothing. No preset touches Search Range, Audio, Show
+Vectors, Mix or Arena's Opacity: how wide the search is (a cost as much as a look), what's
+routed in, whether the overlay is showing and how you're mixing it. Residual only replaces a
+preset it wrote and you haven't changed: edit one and yours stays, delete one and it stays
+gone. Delete the `SW Residual` folder to get them all back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## How it works
 
 Per frame:
@@ -165,7 +201,10 @@ Per frame:
 5. **Residual**: source minus prediction, in Y/Co/Cg, through a separable 8×8 DCT,
    quantised at Q and Chroma Q, back again, scaled by Residual Gain, rounded, added to the
    prediction, clamped. That's the decoded frame, and it's the next frame's reference.
-6. **Composite** the decoded frame (or a mix) to the host.
+6. **Composite** the decoded frame (or a mix) to the host, letting no colour past its alpha.
+
+A draw at the same host time as the last one coded (Resolume's preview, output and thumbnails)
+does only step 6, from the frame already decoded.
 
 Everything the decoder keeps is an integer texture read with `texelFetch`, so there's no
 filtering anywhere in the loop and no float-to-fixed conversion between a shader and a
@@ -176,13 +215,37 @@ lossless" is a bitwise claim rather than a tolerance.
 
 ## Status
 
-**v0.1.0, 2026-09-23, and still early days.**
+**v0.1.1, and still early days.** v0.1.0 came out on 2026-09-23. v0.1.1 adds the presets
+above, and:
 
-- **It has never been loaded into Resolume on macOS.** Everything numeric here was
-  compiled, rendered and measured offline against the real plugin class in a headless GL
-  context, plus one load in the fleet's own [oxbow](https://github.com/stoatworks-labs/oxbow)
-  host, which confirms it registers, instantiates and renders as `SW Residual` / `RS01`
-  / effect.
+- **Each frame is coded once.** Resolume draws every frame two or more times, for its
+  preview, its output and its thumbnails, and each draw used to code a new frame: the GOP,
+  Vector Hold, Drop I's latch and the onset detector ran two or three times as fast, a held
+  vector field moved the picture that many times a frame, and the preview and the output
+  disagreed. Now a repeated draw shows the frame already decoded and changes nothing.
+- **A third of the work where Resolume draws three times.** Measured by the harness at 4K with
+  three draws a frame: v0.1.0 coded all three, 49.6 ms a frame; v0.1.1 codes one and shows it
+  twice, 15.3 ms.
+- **A keyed clip stays keyed.** The old picture a mosh carries into a keyed clip's
+  transparent part used to come through as colour added to the layers beneath. Now no colour
+  is let past the clip's alpha. Opaque clips come out exactly as before.
+- **Residual hands Resolume's graphics state back** exactly as it found it. A host that left
+  blending switched on could wreck the codec's coding, and a host's bound pixel buffer made
+  every frame fail; neither can now.
+- **It loads faster.** Creating the effect no longer runs a shell command (5.6 ms) or touches
+  the disk, and on macOS the log works whatever your home folder's name contains.
+
+Where it stands:
+
+- **macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only checked the presets. It loaded,
+  and every one of the six presets is listed under SW Residual and recalls exactly the values
+  `presets/arena.json` asks for, read back through Arena's REST API. Each was drawn there as a
+  still on a test picture; none was watched moving, and a still has no motion or cut for a
+  mosh to show. The fixes above are proven by the harness, not in Resolume. Beyond that,
+  everything numeric here was compiled, rendered and measured offline against the real plugin
+  class in a headless GL context, plus one load in the fleet's own
+  [oxbow](https://github.com/stoatworks-labs/oxbow) host, which confirms it registers,
+  instantiates and renders as `SW Residual` / `RS01` / effect.
 - **Windows, in Resolume Arena 7.27.1** (win-lab, Mesa llvmpipe, no GPU, 2026-09-23): a
   CI build of this source loads from Extra Effects and registers as `SW Residual` / `RS01`
   / effect, all 22 host controls match the declaration in name, order, type, range and
@@ -191,12 +254,14 @@ lossless" is a bitwise claim rather than a tolerance.
   Drop I as dead, because the gate holds a still picture, and a codec's motion search and
   scene-cut detector have nothing to find in one: no motion and no cut. `tools/sweep.py`,
   which feeds in moving pictures and cuts, shows all five are live. Software rendering says
-  nothing about a GPU or about speed.
-- 296 assertions across nine check suites, all passing (`tools/verify.sh`), locally and
-  in CI on GitHub's GPU-less macOS runner. Every tolerance is a lattice (one code value,
-  one block, or none at all), and seven negative controls prove the checks can fail. Change
-  one character in the shipped predict shader and `--mosh` fails in all six cases. The
-  audit of every check is in `AGENTS.md`.
+  nothing about a GPU or about speed. v0.1.1 on Windows: WINDOWS_PENDING.
+- 325 assertions across thirteen check suites, all passing (`tools/verify.sh`), and the seven
+  codec suites again with every frame drawn three times, as Resolume draws it (283 more). The
+  first nine suites also pass in CI on GitHub's GPU-less macOS runner; v0.1.1's four new ones
+  haven't run there yet. Every tolerance is a lattice (one code value, one block, or none at
+  all), and eight negative controls prove the checks can fail. Change one character in the
+  shipped predict shader and `--mosh` fails in all six cases. The audit of every check is in
+  `AGENTS.md`.
 - **The headline results.** With the I-frame dropped and the residual at zero, the decoded
   frame after a hard cut **is** the previous decoded frame block-copied by the vectors the
   estimator produced, with 0 of 2,592,000 samples differing across six cases at two rasters
@@ -204,24 +269,37 @@ lossless" is a bitwise claim rather than a tolerance.
   (`--lossless`). A texture translated by (dx, dy) returns exactly (dx, dy) from every one
   of 29,961 interior blocks over 63 cases (`--vectors`). An I-frame is bitwise a function of
   its source alone (`--gop`). Closed-loop drift grows by exactly one code a frame for 31
-  frames under the quantiser's dead zone (`--drift`). Seven deliberate perturbations of the
+  frames under the quantiser's dead zone (`--drift`). Eight deliberate perturbations of the
   model are asserted to make those checks *fail* (`--negative`). All fourteen sweepable
   controls are proven to change the picture (`tools/sweep.py`), and the bundle registers,
   instantiates and renders 120 frames in the fleet's `oxbow` host.
+- **What v0.1.1's checks add**, each run against v0.1.0's code too. Every instant drawn two
+  or three times, in a seconds clock and a milliseconds one, is the instant drawn once: 0 of
+  288 frames differ (`--repeats`; v0.1.0's code: 216 of 288). A busy host (blending, a scissor,
+  culling, eight textures, a program, pixel buffers) gets its GL state back on every frame and
+  the same picture as a quiet host, bitwise (`--glstate`; on v0.1.0's code its blending wrecked
+  the DCT and a bound unpack buffer failed every frame). On a premultiplied keyed clip no
+  colour is past its alpha, moshed, at the defaults or at Mix 0.5, and an opaque clip is the
+  decoded frame (`--alpha`; v0.1.0's code: up to 70 codes past). The process's first
+  constructor takes 33 µs and touches no disk, with a quote in the log folder's path too
+  (`--construct`; v0.1.0's: 5.6 ms). A presets step checks the XML compiled in is what
+  `presets/arena.json` says.
 - Measured on macOS (Apple Silicon) at the defaults (16-pixel blocks, ±16 search,
   three pyramid levels): **5.1 ms/frame at 720p, 6.1 at 1080p, 14.0 at 4K**, of which the
   one-integer scene-cut readback (a CPU–GPU synchronisation) is roughly 1 ms. The motion
   search is where the time goes, and it scales with the search: 8-pixel blocks at ±32 run
-  at about 50 ms a frame at every raster, which isn't a setting for a show. It's never
-  been timed on Windows, on Intel (where it's never run), or on a rasteriser without a GPU
-  behind it.
+  at about 50 ms a frame at every raster, which isn't a setting for a show. Those are single
+  draws; with each frame drawn three times, as Resolume does, 4K costs 15.3 ms a frame
+  (v0.1.0: 49.6). It's never been timed in Resolume, on Windows, on Intel (where it's never
+  run), or on a rasteriser without a GPU behind it.
 - **Chroma is coded at full resolution.** Co and Cg get their own quantiser but aren't
   subsampled to 4:2:0, so the chroma-block look of a real mosh isn't here yet.
 - **The scene-cut detector only judges frames whose vectors are fresh.** Under Vector
   Hold, held vectors carry the SAD of the frame they were found on, which says nothing
   about this one.
-- **Alpha isn't coded.** The decoded frame carries the current source's alpha through.
-- No factory presets. No OpenFX port (not required for 0.1.0). The
+- **Alpha isn't coded.** The decoded frame carries the current source's alpha through, and
+  from v0.1.1 no colour is let past it.
+- No Preset control: the six presets are in Resolume's own menu (above). No OpenFX port. The
   [browser demo](https://residual-demo.stoatworks-labs.com) runs the whole codec from the
   plugin's own shaders, but its small CPU half is a hand port only a reader checks.
 - The user guide is [docs/USER-GUIDE.md](docs/USER-GUIDE.md); the About block's fourth
@@ -257,8 +335,11 @@ The offline harness renders the real plugin class headless and measures it:
     ./build/rstest --transform                                      # the arithmetic; no GL at all
     ./build/rstest --vectors --lossless --mosh --gop                 # the bitwise claims
     ./build/rstest --drift --resize --onset                          # the codec's behaviour over time
+    ./build/rstest --repeats --glstate --alpha                      # Resolume's habits: repeats, GL state, keys
+    ./build/rstest --construct                                      # the first constructor: microseconds, no disk
+    ./build/rstest --mosh --gop --onset --repeat 3                  # any check, every instant drawn three times
     ./build/rstest --negative                                       # those checks, perturbed, must fail
-    ./build/rstest --bench --frames 60                              # 720p through 4K
+    ./build/rstest --bench --frames 60                              # 720p through 4K (add --repeat 3)
     ffmpeg -i in.mov -f rawvideo -pix_fmt rgba - \
       | ./build/rstest --pipe --size 1920x1080 --fps 30 --script cues.txt \
       | ffmpeg -f rawvideo -pix_fmt rgba -s 1920x1080 -r 30 -i - out.mp4   # footage through it
@@ -269,6 +350,11 @@ The offline harness renders the real plugin class headless and measures it:
 the exact `codesign` the release runs, and a real host load), so a problem turns up before
 the tag rather than after it.
 
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit (stoatworks-backend/resolume-presets),
+turns that into the XML under `presets/arena/`, which is committed and compiled into the
+plugin, and `tools/verify.sh` checks the XML is current.
+
 ## Diagnostics
 
 Residual writes a plain-text log every time it runs:
@@ -277,9 +363,11 @@ Residual writes a plain-text log every time it runs:
     %LOCALAPPDATA%\residual\logs\residual.YYYY-MM-DD.log                (Windows)
 
 It records the build, the GL driver, any shader that wouldn't compile, every resize (which
-restarts the GOP with an I-frame), and at frame 60 the host's clock, the block grid and the
-motion-compensated difference. If you're filing a bug, it's the most useful thing you can
-attach.
+restarts the GOP with an I-frame), and at frame 60 the host's clock, how many draws so far
+were repeats, the block grid and the motion-compensated difference. If you're filing a bug,
+it's the most useful thing you can attach. From v0.1.1 it also says when it wrote or updated
+presets in Resolume's folder. The folder and the file are made with the first line logged,
+and on macOS a quote in your home folder's name no longer stops the log being written.
 
 <!-- attributions:start -->
 This project is built on other people's work — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

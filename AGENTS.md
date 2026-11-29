@@ -5,6 +5,9 @@ codec — block-matching motion estimation, closed-loop prediction, a quantised 
 residual, a GOP — with controls that break one stage of it at a time, which is
 what datamosh is. C++17 + GLSL 4.10, CMake, universal macOS `.bundle` and a
 Windows `.dll`. MIT. Home `github.com/stoatworks-labs/residual`, released v0.1.0.
+**v0.1.1** adds six Arena-native presets (below) and the fixes under "Resolume's
+habits, found for v0.1.1" in the traps. On macOS Resolume has only checked its
+presets; v0.1.1 on Windows: WINDOWS_PENDING.
 
 `CLAUDE.md` is the command reference — build, render, verify. This file is the
 *why*: read it before touching the motion search, the colour transform, the GOP
@@ -47,8 +50,9 @@ controls with one of them set to a value no encoder would choose.
 
 4:2:0 chroma subsampling (Co and Cg are coded at full resolution with their own
 quantiser — the chroma-block look of a real mosh is a v0.2), B-frames, a
-deblocking filter, rate control, presets, OFX. (A browser demo did arrive, on
-2026-09-24 — see the end of this file.)
+deblocking filter, rate control, a Preset control, OFX. (A browser demo did
+arrive, on 2026-09-24 — see the end of this file. Presets arrived in v0.1.1 as
+Resolume's own menu, not as a control — see "Arena-native presets".)
 
 ---
 
@@ -61,8 +65,13 @@ deblocking filter, rate control, presets, OFX. (A browser demo did arrive, on
     source/Onset.*       the onset detector, counted in frames, primed
     source/Buffer.*      an integer or float render target. NOT PassBuffer -- see below
     source/Shaders.cpp   the passes, as GLSL. Two things mirror Codec.h and are marked
-    source/Residual.*    the plugin: parameters, buffers, the passes, the decision
+    source/Residual.*    the plugin: parameters, buffers, the passes, the decision, the repeat guard
+    source/GLState.h     HostGLState: the host's GL state saved on entry, put back on exit
     source/Diag.*        a log file, for the shader that will not compile (tinsel's)
+    source/ArenaPresets.*  the fleet kit's installer, vendored (Arena's preset folder, once per process)
+    presets/arena.json   the six Arena presets, by hand: names, values, `keep`
+    presets/arena-schema.json  Arena's own names, ranges and choice values (`harvest`)
+    presets/arena/       the preset XML, built by the kit and compiled in (cmake/ArenaPresets.cmake)
     tools/rstest/        the offline harness
     tools/sweep.py       no control is silently dead
     tools/verify.sh      all of it
@@ -70,7 +79,8 @@ deblocking filter, rate control, presets, OFX. (A browser demo did arrive, on
 Per frame, in order: copy (host texture → RGBA8UI), luma, three downsamples,
 the motion search (two passes per pyramid level, several at the coarsest), the
 SAD reduction and its one-uint readback, the I/P decision on the CPU, predict,
-dctRow, dctCol (quantise), idctCol, idctRow (reconstruct), composite.
+dctRow, dctCol (quantise), idctCol, idctRow (reconstruct), composite. A repeat
+(a draw at the host time of the last coded one) does the composite alone.
 
 **Every frame of state is an integer texture and every read is a texelFetch.**
 `GL_RGBA8UI` for the two source copies, the two decoded copies and the
@@ -156,10 +166,13 @@ between 30 and 60 fps its time constants move by two, which for "did a hit just
 land" is nothing. The gain is that **nothing time-like reaches a shader, a phase
 or a filter**: the clock trap the fleet measured (499 million ms, where a float
 resolves 0.03 s) has nothing here to spring. `SetTime` is recorded for one line
-in the log and used for nothing else. The detector is primed on the first
-frame and has no Reset(), so a clip retrigger leaves it as it was.
+in the log and, from v0.1.1, compared for one thing: telling a repeated draw
+from a new instant (the traps). It is never multiplied or accumulated. The
+detector is primed on the first frame and has no Reset(), so a clip retrigger
+leaves it as it was.
 
 **Alpha is not coded.** The decoded frame carries the current source's alpha.
+From v0.1.1 the composite lets no channel past that alpha (see the traps).
 
 **`Buffer` is not `PassBuffer`.** `ffglex::FFGLFBO::Initialise` uploads its
 colour texture with `GL_RGBA` and `GL_UNSIGNED_BYTE`/`GL_FLOAT`; for an integer
@@ -200,7 +213,8 @@ onset (its refractory period). A name that is not a parameter is refused before
 a frame is read, and so are the About buttons (they open a browser) and Audio
 (a spectrum, not a number). The clock is `SetTime( n * 1000 / fps )` in
 milliseconds from the frame number, as Resolume sends it, never accumulated --
-and used by the plugin for one log line.
+and used by the plugin for one log line and the repeat guard. `--repeat N`
+draws every piped frame N times at that time.
 
 **The user guide claims only what the code does.** `docs/USER-GUIDE.md` was
 written against `Controls.cpp`, `decideIntra`, `Onset.cpp` and the predict and
@@ -277,9 +291,12 @@ one. The composite draws to the host's framebuffer and viewport, both captured
 at the top of `ProcessOpenGL`.
 
 **Every `ffglex::Scoped*` binding clears to 0 on exit — it does not restore.**
-Every `Ensure()` runs before anything binds a texture. `Buffer::Ensure` restores
-the framebuffer and texture bindings it touched, which is one fewer thing an
-edit can undo by moving a line.
+It puts back 0, not what it found. Every `Ensure()` runs before anything binds a
+texture. `Buffer::Ensure` restores the framebuffer and texture bindings it
+touched, which is one fewer thing an edit can undo by moving a line. Up to
+v0.1.0 that 0 reached the host: the program and the vertex array came back as 0
+whatever it had, and units 0 to 4 came back empty with unit 0 active.
+`HostGLState` (below) now puts the host's own values back over all of it.
 
 **An inactive integer sampler still has to point at an integer texture.** A
 sampler the shader will not read on this pass is still validated, and `0` or a
@@ -307,6 +324,81 @@ registration is a file-scope constructor nothing names.
 **Timing on a shared machine.** Seven other plugin builds were running. A pass
 that measured 23 ms measured 67 ms a minute later and 23 ms again after that.
 Take several frames, take the stable ones, and do not read a single number.
+
+### Resolume's habits, found for v0.1.1
+
+Each was a real defect, and each has a check that fails on v0.1.0's code.
+
+**Resolume draws the same instant several times** (the preview, the output,
+thumbnails), SetTime restating the same time. A codec that steps per call codes
+the same picture again as a P-frame: every draw flipped the references and moved
+the GOP, Vector Hold, the Drop I latch and the onset counters, and the second
+draw searched a frame against itself. `--repeats` saw 216 of 288 frames differ,
+and the codec checks under `--repeat 3` failed `--vectors`, `--mosh`, `--gop`
+and `--onset`. The fleet's guard (`kRepeatSeconds` 0.0005, `kMaxRepeats` 8): a
+draw whose host time moved by less than 0.0005 (and not backwards) since the
+last CODED draw, at the same picture size and with a reference to show, is a
+repeat. It composites the last decoded frame (current Mix, Show Vectors and
+Vector Scale; the block grid the vectors were found on, `blockSizeWas`) and
+**returns before the controls are read, `ensureBuffers`, the search, the
+decision and the readback.** Put any new per-frame work after the guard, or it
+runs on every repeat. A repeat moves nothing, `drawTime` included, so a run of
+tiny steps cannot creep into looking like a new instant; Refresh, a Drop I
+selection and the spectrum wait for the next instant. More than 8 in a row is a
+stopped clock, and every draw codes a frame again; a host that never calls
+SetTime never repeats. The unit does not matter: a real frame moves a ms clock
+by ~16 and a seconds one by ~0.016, both far past the threshold. The cost
+falls with it: at 4K under three draws, 15.3 ms an instant against v0.1.0's
+49.6.
+
+**The host's GL state was reset, not restored, and some of it broke the codec.**
+`HostGLState` (`source/GLState.h`) wraps InitGL (the quad's set-up zeroes the
+vertex array and the array buffer) and ProcessOpenGL, and puts back on exit,
+whichever way out: the viewport, program, vertex array, array buffer, pack and
+unpack buffers, draw and read framebuffers, the active unit, the 2D textures on
+units 0 to 4, and the blend, depth, cull and scissor enables. While coding it
+switches off blending, the depth test, culling and the scissor, unbinds the
+pixel pack and unpack buffers, and makes unit 0 active, because:
+
+- **blending applies to a float target.** The two DCT intermediates are float
+  targets; under a host's src-alpha blend the coefficients (written with alpha
+  0) never changed from the clear, and every frame decoded to garbage. Integer
+  targets ignore blending, which is why nothing else showed it;
+- **a bound unpack buffer** turns every allocation's null pointer into an
+  offset into the host's buffer, too small, so the texture is never allocated
+  and every frame failed; **a bound pack buffer** sends the scene-cut readback
+  into the host's buffer;
+- a scissor clips every pass to the host's box, and culling the wrong face drops
+  the quad.
+
+`--glstate` hands over a "busy" and a "busiest" host (blending, a scissor,
+culling, eight textures, a program, pixel buffers) and requires every state
+back on every frame, through allocations and reallocations, and the busy
+host's picture to be the quiet host's, bitwise. About thirty state queries a
+call, against a frame of motion search.
+
+**Over a keyed clip a mosh added light.** An effect's picture is premultiplied,
+in and out, and alpha is not coded: the decoded frame carries the current
+source's alpha. The old picture a mosh carries into a keyed clip's
+transparency, or quantisation ringing past a key's edge, left colour above
+alpha, which Resolume adds to whatever is under the layer (`--alpha`: worst
++70 codes). The composite now does `d.rgb = min( d.rgb, d.a )` on the decoded
+texel, in integers, before the one conversion. Opaque output is byte-identical,
+and `demo/plugin.js` carries the shader verbatim.
+
+**A constructor must not shell out or touch the disk.** v0.1.0's `diag::init`
+ran `mkdir -p` through `std::system()` in the constructor: 5.6 ms, and a quote
+in the path ended the shell's quoting, so no folder and no log. Arena 7.29
+deinitialises one instance on another thread while it constructs the next, and
+deletes the SDK's prototype mid-instantiateGL behind a slow constructor.
+`diag::init` now only marks the log wanted; the folder (mkdir(2) a level at a
+time, never a shell), the file and the build line wait for the first line
+logged, which is InitGL's. `--construct` spawns a fresh process
+(`rstest --construct-probe DIR`, internal), because only the process's first
+constructor shows the cost: 33 µs, against a 1 ms budget, with a plain path
+and one with quotes in it. `installBundled` (the presets) is the one thing the
+constructor does that touches the disk, and only inside Arena or Avenue; its
+logger, `presetLog`, opens the log for its one line.
 
 ---
 
@@ -336,7 +428,12 @@ by `--transform` next to the observed error.
 | `--drift` | error against a ramping source is **exactly n** codes at frame n, strictly increasing, for 31 frames | **Zero**, and the 31 is derived: a flat block of value n has DC `8n`; at step 512 that quantises to zero while `8n < 256`, i.e. n ≤ 31 | Yes — the DC of a flat block is exact and the comparison is `floor( 8n / 512 + 0.5 )` | **320×180 and 640×360** |
 | `--resize` | after 320×180 → 400×200 under Drop I = All and gain 0, frame 6 is intra, 7–9 are predicted, and every pixel is the picture | **Zero** | Yes | The check IS a raster change |
 | `--onset` | onsets at exactly `{14}`, dropped at `{16}`, I-frames at `{0, 4, 8, 12, 20}` | **Exact** frame indices | Yes — no GL in the detector | 320×180 (the picture is irrelevant) |
-| `--negative` | seven perturbations, asserted to FAIL | n/a | Yes | 320×180 |
+| `--repeats` (v0.1.1) | an instant drawn two or three times is the instant drawn once: every frame, and every I-frame, drop and onset, in a seconds clock and a ms one; a stopped clock repeats draws 1–8 and then codes; a host with no SetTime codes every draw | **Zero**, byte for byte: 0 of 288 frames (v0.1.0's code: 216 of 288) | Yes — the guard is on host time, not pixels | 320×180; two cases (the codec, On Onset), 36 frames each |
+| `--glstate` (v0.1.1) | a busy and a busiest host get every state back on every frame, through allocations and reallocations, and the same output and decoded frames as a quiet host | **Exact**: state is equal or it is not; the pictures **bitwise**. On v0.1.0's code blending wrecked the DCT targets and a bound unpack buffer failed every frame | This driver only; state restoration is API, not raster | 320×180, 14 frames, Block Size changed mid-run |
+| `--construct` (v0.1.1) | the process's first constructor under 1 ms; no log folder until the first line, which lands after the build line; with quotes in the path too | a fresh process each (`--construct-probe`); measured 33 µs (v0.1.0: 5.6 ms) | No GL | No raster |
+| `--alpha` (v0.1.1) | on a premultiplied keyed clip no channel exceeds its alpha and the output's alpha is the source's (a mosh, the defaults at the key's edge, a mosh at Mix 0.5); an opaque clip is the decoded frame | **Zero** past alpha (v0.1.0's code: worst +70); one code on the opaque clip, the conversion's | Yes — integer clamp before the one conversion | 320×180; 3 cases, and 30 opaque frames |
+| `--repeat 3` (verify.sh, ctest `repeat3`) | `--vectors --lossless --mosh --gop --drift --resize --onset` with every instant drawn three times | as each check: 283 of 283 assertions | as each check | as each check |
+| `--negative` | eight perturbations, asserted to FAIL | n/a | Yes | 320×180 |
 | `--bench` | — | **Not pass/fail.** No threshold is worth asserting on somebody else's GPU | — | — |
 
 ### The negative controls
@@ -359,8 +456,13 @@ defect would produce and asserts the relevant check rejects it:
 6. **two histories at a P-frame** — 158,906 samples differ; the source-alone
    claim is not vacuous
 7. **a shift of (3, −2) judged as (4, −2)** — 180 of 180 interior blocks "wrong"
+8. **no repeat guard** (`SetRepeatGuardForTest(false)`, v0.1.1: every draw a new
+   frame, as before) drawn three times an instant — 36 of 36 frames differ, worst
+   115 codes, and the I-frames move; `--repeats` rejects it
 
-All seven reject. If one stops rejecting, the check it belongs to has gone soft.
+All eight reject. If one stops rejecting, the check it belongs to has gone soft.
+`--glstate`, `--construct` and `--alpha` have none of their own: they were each
+run against v0.1.0's code, where they fail (the numbers in the table).
 
 ### One thing checked by breaking the plugin
 
@@ -413,7 +515,10 @@ depends on and the others do not. Reverted; nothing left behind.
 `4.1 Metal - 90.5`), `tools/verify.sh` on 2026-09-23:**
 
 - **296 assertions**, all passing, across nine check suites; the headline numbers
-  are in the table above and the script prints them on every run.
+  are in the table above and the script prints them on every run. v0.1.1's run
+  (2026-11-29): **325** across thirteen suites (`--repeats`, `--glstate`,
+  `--construct` and `--alpha` added), 8 of 8 negatives rejected, and **283** more
+  in the `repeat 3` step, with the rest of `tools/verify.sh` passing.
 - **YCoCg-R is reversible for all 16,777,216 RGB triples**, and the DCT round
   trip's observed error (0.0002 codes) sits inside its derived bound (0.2546).
 - **The motion search is exact where it can be**: 0 of 29,961 interior blocks
@@ -455,11 +560,22 @@ depends on and the others do not. Reverted; nothing left behind.
   coarsest level — runs at about 50 ms a frame at *every* raster, which says
   the cost there is per pass, not per pixel, and is an open question below.
   Motion search is the whole cost: the DCT and the composite together are under
-  half a millisecond at 720p and about 4 ms at 4K.
+  half a millisecond at 720p and about 4 ms at 4K. Under `--bench --repeat 3`
+  (v0.1.1), 4K costs 15.3 ms an instant: one coded frame and two composites,
+  where v0.1.0 coded all three for 49.6.
+- **Added for v0.1.1, on macOS:** loaded in Arena 7.29, and every one of the six
+  Arena presets is listed and recalls exactly through the REST API
+  (`arena_presets.py check`). Each was drawn there as a still on a test picture
+  (`arena_presets.py shots`); none was checked moving, and a still has no motion
+  or cut for a mosh to show.
 
 **Assumed, or not yet done:**
 
-- **Never loaded into Resolume on macOS.** On Windows, v0.1.0's CI build passed
+- **v0.1.1 in Resolume on macOS: only the presets.** The repeat guard,
+  `HostGLState`, the alpha clamp and the quiet constructor are proven by the
+  harness against what Arena 7.29 does, not watched in Arena. v0.1.1 on Windows:
+  WINDOWS_PENDING.
+- **v0.1.0 was never loaded into Resolume on macOS.** On Windows, v0.1.0's CI build passed
   the fleet Arena gate 8 of 9 in Arena 7.27.1 on llvmpipe (2026-09-23): it loads,
   registers as `SW Residual` / `RS01` / effect, all 22 host controls match the
   declaration, it renders and the log is clean. The ninth, controls, read Search
@@ -473,7 +589,9 @@ depends on and the others do not. Reverted; nothing left behind.
   an FFT buffer parameter on a plugin that also declares `SetTimeSupported`.
 - **Never run on Intel.** CI runs all nine check suites and the sweep on
   GitHub's GPU-less macOS runner, on Apple's software rasteriser, and they pass
-  there; the plugin also rendered on llvmpipe in the Arena gate.
+  there; the plugin also rendered on llvmpipe in the Arena gate. From v0.1.1
+  ctest also lists `repeats`, `glstate`, `construct`, `alpha` and `repeat3`;
+  they haven't run in CI yet.
 - **Resolume's 64 spectrum bins have never been measured.** The onset detector
   sums positive flux over all of them, so it does not depend on which bin is
   which — but its floor and margin were tuned on a synthetic spectrum and will
@@ -485,7 +603,8 @@ depends on and the others do not. Reverted; nothing left behind.
 - **The 2× coarse window is judged on synthetic textures.** On real footage a
   hierarchical search is a heuristic and can still pick a wrong local minimum;
   that is a property of every encoder, and a datamosh does not mind.
-- **No 4:2:0, no presets, no OFX.** See the decisions above. The browser demo's
+- **No 4:2:0, no Preset control, no OFX.** See the decisions above. The six
+  presets are Resolume's menu only; no other host sees them. The browser demo's
   CPU half is a hand port that only a reader checks.
 
 ---
@@ -510,8 +629,60 @@ depends on and the others do not. Reverted; nothing left behind.
 - **Should the scene-cut detector see held frames?** It cannot without a fresh
   SAD, which is a fresh search. A cheap zero-vector SAD on held frames would
   answer it at a fraction of the cost.
-- **Presets.** "Classic mosh", "Bloom", "Blocks" are three rows in a table, and
-  they bring the whole host-echo mechanism with them (tinsel's AGENTS.md).
+- **A Preset control.** "Classic mosh", "Bloom", "Blocks" would be three rows in
+  a table, and they bring the whole host-echo mechanism with them (tinsel's
+  AGENTS.md). v0.1.1 sidestepped it: its six presets are Resolume's own menu,
+  plain control values with no control of ours to echo. A Preset control would
+  only be worth it for other hosts.
+
+---
+
+## Arena-native presets (v0.1.1)
+
+Six presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`): Classic
+Mosh, Bloom, Slow Heal, Crushed, Melt and Mosh on the Beat. There is no Preset
+control, so every one is Arena-only and none sets a control of ours to echo.
+Ledger key `RS01`.
+
+- **`presets/arena.json` is written by hand.** Each preset names only what it
+  changes; `build` gives every other control outside `keep` its default, so a
+  preset is the whole look, not a delta on whatever was there. Values are host
+  units: 0..1 for the standard sliders (Residual Gain 0.05 is a gain of 0.1,
+  Vector Scale 0.375 is 1.5×, Q 0.85 a step of about 223, Scene Threshold 0.4
+  is 8.0 codes), the real count for the integers (GOP, Vector Hold), and
+  choices by option NAME (`"Drop I": "All"`, `"Block Size": "32"`), looked up
+  in `presets/arena-schema.json`, never by position.
+- **Then `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`**
+  writes `presets/arena/Video Effects/SW Residual/*.xml`, which
+  `cmake/ArenaPresets.cmake` (`arena_presets_embed(residual_core … RS01)` in
+  CMakeLists.txt) compiles in. Commit both the JSON and the XML: the plugin's
+  build needs nothing but CMake. verify.sh's "Arena presets" step runs
+  `build . --check` and fails on stale XML; it skips loudly when the kit is
+  missing (`ARENA_PRESETS_KIT` overrides the path).
+- **`keep` (no preset touches them):** Search Range (a cost as much as a look),
+  Audio (what is routed in), Show Vectors (a diagnostic overlay), Mix, and
+  Arena's Opacity. Refresh is an event and the About block is text and
+  buttons: never carried.
+- **Mosh on the Beat needs Audio routed**, and Audio is kept, so the preset
+  cannot route it; the guide says so. None of the six uses Drop I = Next,
+  which arms on selection and would spend itself on whatever I-frame came
+  first after the recall.
+- **Names are file names.** Arena lists a preset by its file name and drops
+  commas from it; `build` refuses one.
+- **Against a running Arena:** `harvest` rewrites `presets/arena-schema.json`
+  (redo it when a control changes); `check` and `shots` need Arena restarted
+  on the new build, because it reads the preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process,
+  only inside Arena or Avenue. It replaces only a preset it wrote and the user
+  hasn't edited, and never deletes one, so a renamed or dropped preset stays
+  on users' disks: keep the names stable. `STOATWORKS_ARENA_PRESETS=off` stops
+  it. `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored
+  by the kit's `sync.sh`: fix the master, never here.
+- In Arena 7.29 on macOS all six were listed and recalled exactly
+  (`arena_presets.py check`) and drawn as stills on a test picture
+  (`arena_presets.py shots`), never watched moving. A still says almost nothing
+  about a codec: no motion, no cut. v0.1.1 on Windows: WINDOWS_PENDING.
 
 ---
 
@@ -564,3 +735,7 @@ axis". Cross-cutting fleet knowledge lives in
   WebGL warnings at Block Size 16 and 32, Half Pel on and off; with Drop I All and
   Residual Gain 0 the mosh holds the old picture across the cut, and moving Mix or
   Show Vectors with the transport paused changes the picture.
+- **v0.1.1:** the composite's alpha clamp is in the shader text, so
+  `demo/plugin.js` carries it verbatim and `check_shaders.py` holds it there. The
+  page has no repeat guard, and not the Arena presets (they are Resolume's menu,
+  not a control).

@@ -15,17 +15,21 @@ from Resolume. The card cut to a different scene sixteen frames earlier. With th
 and nothing added back, the decoder's been moving the old picture along the new picture's
 motion ever since.*
 
-> **Before you rely on this:** released at **v0.1.0**, and still early days. The codec is measured
+> **Before you rely on this:** this is **v0.1.1**, and still early days. The codec is measured
 > rather than asserted, by a harness that drives the real plugin class, and most of the claims are
 > bitwise: with the I-frame dropped and the residual at zero, the decoded frame after a hard cut
 > **is** the previous decoded frame block-copied by the vectors the search found, with 0 of 2,592,000
 > samples differing across six cases at two resolutions; at Q 0 the codec is lossless, 0 of
 > 49,766,400 samples differing; a picture moved by (dx, dy) returns exactly (dx, dy) from every
 > one of 29,961 interior blocks; closed-loop drift grows by exactly one code value a frame for 31
-> frames; and seven faults put in on purpose are shown to make those checks fail. All 14 controls
-> that act on the picture are shown to change it. It has **never been loaded into Resolume on
-> macOS**: the one host it's run in is the fleet's own test host, `oxbow`, for 120 frames.
+> frames; and eight faults put in on purpose are shown to make those checks fail. Every frame
+> drawn three times, as Resolume draws it, gives the same pictures as drawn once. All 14
+> controls that act on the picture are shown to change it. In Resolume on macOS, v0.1.1 has only
+> had its presets checked: in Arena 7.29 all six are listed and each recalls exactly through
+> Arena's REST API, and each was drawn there as a still on a test picture, never watched moving.
+> Beyond that, the one host it's run in is the fleet's own test host, `oxbow`, for 120 frames.
 > On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Five controls that need motion or a scene cut to act on (Search Range, Half Pel, Scene Cut, Scene Threshold and Drop I) couldn't be shown moving there on a still picture.
+> v0.1.1 on Windows: WINDOWS_PENDING.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -118,8 +122,16 @@ second at 60 fps and a whole second at 30 fps, and a Vector Hold of 30 lasts twi
 30 fps as at 60.
 
 The codec keeps state from one frame to the next (the last decoded picture is the next frame's
-reference), and every frame Resolume renders moves it on one step. Nothing in FFGL tells a
-plugin with memory if a host renders the same frame twice.
+reference), and every new frame of the composition moves it on one step.
+
+Resolume draws each frame more than once, for its preview, its output and its thumbnails, all
+at the same time. Before v0.1.1 every one of those draws coded a new frame: the GOP, Vector Hold,
+Drop I's latch and the onset detector ran two or three times as fast, a held vector field moved
+the picture that many times a frame, and the preview and the output disagreed. From v0.1.1 only
+the first draw of a frame codes anything. The others show the frame already decoded, so the
+counts above are your composition's frames again, and the preview and the output agree. Mix and
+Show Vectors still act at once on every draw; Refresh, a new Drop I choice and the audio wait
+for the next frame.
 
 ---
 
@@ -258,7 +270,52 @@ output whatever Mix says.
 **Mix:** the decoded picture against the untouched clip; 1 by default. Zero is the clip as it
 arrived. The codec keeps running underneath whatever Mix says, so bringing Mix back up shows the
 mosh as it's been all along rather than a fresh start. Alpha isn't coded: the output carries the
-clip's own alpha at every setting.
+clip's own alpha at every setting. From v0.1.1 no colour is let past that alpha, so on a keyed
+clip the old picture a mosh carries into the transparent part stays transparent. Before, it came
+through as colour added to the layers beneath. Opaque clips come out exactly as before.
+
+---
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has six
+for SW Residual. The plugin has no Preset control, so all six are Arena-only:
+
+- **Classic Mosh**: **Drop I** on All and **Residual Gain** at 0, the rest at the defaults. At a
+  cut the old picture carries on, moved by the new clip's motion.
+- **Bloom**: Classic Mosh with **Vector Hold** at 30 frames and **Vector Scale** at 2×. One
+  frame's motion, doubled, applied again and again: the bloom in the picture above.
+- **Slow Heal**: Drop I on All with Residual Gain just above zero (0.05 on the slider, a gain of
+  0.1). The mosh takes hold at a cut and then heals a little every frame instead of snapping
+  clean.
+- **Crushed**: an honest codec (Drop I Off, a gain of 1.0) at a brutal quantiser: **Q** 0.85
+  and **Chroma Q** 0.9 (steps of about 223 and 294), 32-pixel blocks and a **GOP** of 120. Big
+  flat blocks, banded colour, and a picture that drifts away between I-frames and snaps back at
+  each one.
+- **Melt**: Classic Mosh with **Half Pel** on, Vector Hold at 8 and Vector Scale at 1.5×. Every
+  half-pixel copy averages its neighbours, so the carried picture softens as it travels.
+- **Mosh on the Beat**: Drop I on On Onset, Residual Gain 0.1 on the slider (a gain of 0.2), a
+  GOP of 60 and **Scene Threshold** at 8 code values a pixel (the default is 11.3), so softer
+  cuts count. A hit arms a drop, the next I-frame after it never arrives, and the small gain
+  heals the mosh over the following frames. Pick a source in **Audio** first: the preset leaves
+  it alone.
+
+Each one puts every control it doesn't name back to its default, apart from the five it leaves
+alone (below). The moshes show best at a cut, so put the effect on the layer and trigger another
+clip (see Start here).
+
+There's nothing to install. The first time Arena or Avenue loads Residual, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Residual/` (Avenue's own folders in Avenue)
+before Resolume reads that folder, so they're there on the first launch. Loaded anywhere but
+Resolume, it writes nothing.
+
+No preset touches **Search Range**, **Audio**, **Show Vectors**, **Mix** or Resolume's own
+Opacity: how wide the search is (a cost as much as a look), what's routed in, whether the overlay
+is showing and how you're mixing it. **Refresh** is a button and isn't stored.
+
+Residual only replaces a preset it wrote and you haven't changed: edit one and yours stays,
+delete one and it stays gone. Delete the `SW Residual` folder to get them all back, or set the
+environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
 
 ---
 
@@ -281,6 +338,7 @@ Once a frame:
    there's no prediction and the whole picture is coded this way. The result is the decoded
    frame, and the next frame's reference.
 6. **Composite** the decoded frame against the clip at Mix, with the vectors over it if asked.
+   A repeated draw of the same frame does only this step.
 
 Everything the decoder keeps is an integer, read back with no filtering, and the colour transform
 is exactly reversible for every 8-bit colour. That's what lets Q 0 be lossless rather than
@@ -306,8 +364,13 @@ wait for the motion search to finish. Half Pel adds about 0.3 ms at 1080p and 1 
 
 **The motion search is the whole cost**, and it grows with the search. **8-pixel blocks with a
 ±32 search run at about 50 ms a frame at every resolution, which isn't a setting for a show.**
-Held frames under Vector Hold skip the search. Nothing was timed inside Resolume, and nothing was
-timed on Windows.
+Held frames under Vector Hold skip the search.
+
+Those are one draw a frame. Resolume draws each frame two or three times (see Time is counted in
+frames), and from v0.1.1 only the first draw codes; the others only show the decoded picture
+again. Measured by the harness at 4K with three draws a frame: 15.3 ms a frame, where v0.1.0
+coded all three for 49.6 ms. Nothing was timed inside Resolume, and nothing was timed on
+Windows.
 
 ---
 
@@ -343,6 +406,15 @@ I-frame to drop, from the GOP or a scene cut.
 **Frame rate drops.** Block Size 8 with a wide Search Range. Go to 16-pixel blocks or narrow the
 search.
 
+**The GOP or Vector Hold runs fast, or the preview and the output disagree.** From v0.1.1 they
+shouldn't. Resolume draws each frame again for the preview, the output and its thumbnails, and
+each of those used to code a frame of its own. A repeated draw now changes nothing. If you still
+see it, it's a bug worth reporting, with the host and version.
+
+**A moshed keyed clip shows colour where it should be see-through.** From v0.1.1 it shouldn't:
+no colour is let past the clip's alpha. Before, the old picture a mosh carried into the
+transparent part was added to the layers beneath.
+
 **The effect does nothing at all.** A shader that won't compile looks just like that, and
 the actual message is in the log:
 
@@ -352,15 +424,25 @@ Windows  %LOCALAPPDATA%\residual\logs\residual.YYYY-MM-DD.log
 ```
 
 It records the GL vendor and version at load, which shader failed if one did, every resize, and
-at frame 60 the host's clock, the block grid and the scene-cut measure.
+at frame 60 the host's clock, how many draws so far were repeats, the block grid and the
+scene-cut measure. From v0.1.1 it also says when it wrote or updated presets in Resolume's
+folder. The folder and the file are made with the first line logged, and on macOS a quote in
+your home folder's name no longer stops the log being written.
+
+Before v0.1.1, a host that left some of its own graphics state set when it called the effect
+could also make it do nothing, or turn every frame to garbage: blending left on spoiled the
+codec's coding, and a bound pixel buffer made every frame fail. From v0.1.1 Residual sets that
+state aside while it codes and hands it all back as it found it.
 
 ---
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS**, and nothing has driven the controls in a host. How
-  the four groups, the dropdowns, the button and the audio picker present in the inspector is
-  untested.
+- **In Resolume on macOS only the presets have been checked**: in Arena 7.29 all six are listed,
+  recalled exactly and drawn as stills through its REST API. Nobody has driven the controls by
+  hand in a host or watched it moving there, so how the four groups, the dropdowns, the button
+  and the audio picker present in the inspector is untested, and v0.1.1's fixes are proven by
+  the harness, not in Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
 - **Colour is coded at full resolution**, not the 4:2:0 real codecs use, so the chroma-block look
   of an H.264 mosh isn't here yet.
 - **No B-frames, no deblocking filter, no rate control**, on purpose: a mosh doesn't need
@@ -368,11 +450,12 @@ at frame 60 the host's clock, the block grid and the scene-cut measure.
 - **The scene-cut threshold's default and the onset detector's thresholds were tuned on synthetic
   material.** Real footage and real music may want the threshold lower.
 - **The cut detector is blind during a Vector Hold.**
-- **Alpha isn't coded.** The output carries the clip's alpha.
+- **Alpha isn't coded.** The output carries the clip's alpha, and from v0.1.1 no colour past it.
 - **8-pixel blocks with a wide search are expensive**: about 50 ms a frame.
 - **Never run on Intel**, although the macOS build contains an Intel slice. Without a GPU it's
   run only in automated checks and the Windows check above, never for a show.
-- **No presets** and no OpenFX version.
+- **No Preset control**: the six presets live in Resolume's own menu (see Presets in Resolume's
+  preset menu), so other hosts don't get them. No OpenFX version.
 - **There's a browser demo** at [residual-demo.stoatworks-labs.com](https://residual-demo.stoatworks-labs.com).
   It's a port to a web page, not the plugin: the shaders run in WebGL2 and any CPU
   half is rewritten in JavaScript. The page lists what it doesn't reproduce.
