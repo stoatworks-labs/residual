@@ -23,15 +23,16 @@
     version strings go in next to it, because a shader that compiles on one
     machine and not on another is a driver answer, not a source answer.
 
-    It also records the two things that are specific to a plugin which is a
-    clock with a picture attached: what unit the host's `SetTime` turned out to
-    be in, and the ring's shape whenever it is rebuilt. Both are invisible from
-    the picture and both change what every column means.
+    It also records what is invisible from the picture: every resize (which
+    restarts the GOP), and at frame 60 the host's clock, how many draws so far
+    were the same instant drawn again, the block grid and the motion-
+    compensated difference.
 */
 namespace residual::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Arm the log. Touches no disk: the folder, the file and the build line are
+/// made by the first line logged, so a constructor can call this.
 void init();
 
 void info( const std::string& message );

@@ -8,8 +8,9 @@
 	Resolume fills an FF_USAGE_FFT buffer parameter once per frame, so the
 	finest thing this can resolve is a frame, and every rate in it is a
 	per-frame coefficient rather than a time constant. That is a deliberate
-	trade: the plugin then has no clock arithmetic at all -- nothing time-like
-	reaches a shader, a phase or a filter -- and the one trap the fleet has
+	trade: the detector then has no clock arithmetic at all -- nothing time-like
+	reaches a shader, a phase or a filter (the plugin compares host times only
+	to tell a repeated draw from a new instant) -- and the one trap the fleet has
 	measured Resolume's clock springing (499 million ms, where a float resolves
 	0.03 s) has nothing here to spring. Between 30 and 60 fps the detector's
 	time constants move by a factor of two, which for "did a hit just land" is

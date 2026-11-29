@@ -1,0 +1,145 @@
+{
+  "SW Residual": {
+    "uid": "RS01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0,
+        "drywet": true
+      },
+      {
+        "name": "Block Size",
+        "type": "choice",
+        "options": [
+          "8",
+          "16",
+          "32"
+        ],
+        "default": "16",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Search Range",
+        "type": "range",
+        "min": 1.0,
+        "max": 32.0,
+        "default": 16.0
+      },
+      {
+        "name": "Half Pel",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "GOP",
+        "type": "range",
+        "min": 1.0,
+        "max": 250.0,
+        "default": 30.0
+      },
+      {
+        "name": "Scene Cut",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Scene Threshold",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Q",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Residual Gain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Chroma Q",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Drop I",
+        "type": "choice",
+        "options": [
+          "Off",
+          "Next",
+          "All",
+          "On Onset"
+        ],
+        "default": "Off",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Vector Hold",
+        "type": "range",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 1.0
+      },
+      {
+        "name": "Vector Scale",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Audio",
+        "type": "choice",
+        "options": [
+          "Local",
+          "Composition",
+          "External"
+        ],
+        "default": "Composition",
+        "values": [
+          2.0,
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Show Vectors",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      }
+    ]
+  }
+}

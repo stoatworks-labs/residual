@@ -1,0 +1,68 @@
+{
+  "SW Residual": {
+    "kind": "effect",
+    "uid": "RS01",
+    "keep": [
+      "Search Range",
+      "Audio",
+      "Show Vectors",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Classic Mosh",
+        "params": {
+          "Drop I": "All",
+          "Residual Gain": 0
+        }
+      },
+      {
+        "name": "Bloom",
+        "params": {
+          "Drop I": "All",
+          "Residual Gain": 0,
+          "Vector Hold": 30,
+          "Vector Scale": 0.5
+        }
+      },
+      {
+        "name": "Slow Heal",
+        "params": {
+          "Drop I": "All",
+          "Residual Gain": 0.05
+        }
+      },
+      {
+        "name": "Crushed",
+        "params": {
+          "Drop I": "Off",
+          "Residual Gain": 0.5,
+          "Q": 0.85,
+          "Chroma Q": 0.9,
+          "GOP": 120,
+          "Block Size": "32"
+        }
+      },
+      {
+        "name": "Melt",
+        "params": {
+          "Drop I": "All",
+          "Residual Gain": 0,
+          "Half Pel": true,
+          "Vector Hold": 8,
+          "Vector Scale": 0.375
+        }
+      },
+      {
+        "name": "Mosh on the Beat",
+        "params": {
+          "Drop I": "On Onset",
+          "Residual Gain": 0.1,
+          "GOP": 60,
+          "Scene Threshold": 0.4
+        }
+      }
+    ]
+  }
+}

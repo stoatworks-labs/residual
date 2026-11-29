@@ -38,8 +38,20 @@
 #               cleared reference.
 #   onset       the first onset after a clip trigger drops an I-frame; a primed
 #               detector fires neither on frame 0 nor at the clock jump.
-#   negative    seven perturbations of the model, asserted to FAIL. A check
+#   repeats     an instant drawn two or three times (Resolume draws the
+#               preview, the output and thumbnails at one host time) is the
+#               instant drawn once, byte for byte, in seconds and milliseconds;
+#               a stopped clock and a host with no clock still code frames.
+#   glstate     a busy host -- blending, a scissor, culling, eight textures,
+#               a program, pixel buffers -- gets its GL state back and the
+#               same picture as a quiet one, bitwise.
+#   construct   the process's first constructor takes microseconds and touches
+#               no disk, even with a quote in the log folder's path.
+#   alpha       a premultiplied keyed clip never has colour past its alpha,
+#               moshed or not; an opaque clip is the decoded frame.
+#   negative    eight perturbations of the model, asserted to FAIL. A check
 #               that cannot fail is not a check.
+#   repeat 3    the codec checks again, every instant drawn three times.
 #   sweep       no control is silently dead. A GLSL uniform whose name does not
 #               match the C++ is ignored without a word.
 #   pipe        the fleet's --pipe format end to end: whole frames in give
@@ -235,7 +247,7 @@ step "checks"
 # One process, so the GL context is stood up once. Each check prints its own
 # numbers; the summary here is the verdict.
 if "$RSTEST" --transform --vectors --lossless --mosh --gop --drift --resize --onset --negative \
-             > /tmp/residual-checks.txt 2>&1; then
+             --repeats --glstate --construct --alpha > /tmp/residual-checks.txt 2>&1; then
 	grep -c '^   ok' /tmp/residual-checks.txt \
 		| xargs -I{} printf '   {} assertions passed (full output: /tmp/residual-checks.txt)\n'
 	pass "every check"
@@ -250,6 +262,21 @@ fi
 # margin there was, and margin is the only thing that says whether a tolerance
 # is honest.
 sed -n '/^== summary/,/^$/p' /tmp/residual-checks.txt | sed 's/^/   /'
+
+step "repeat 3"
+# Resolume draws each instant two or more times with SetTime restating the
+# time. Every codec check, again, the way Arena would run it: each instant
+# drawn three times. Under the per-call codec this failed --vectors (a frame
+# searched against itself), --mosh, --gop and --onset.
+if "$RSTEST" --vectors --lossless --mosh --gop --drift --resize --onset --repeat 3 \
+             > /tmp/residual-repeat3.txt 2>&1; then
+	grep -c '^   ok' /tmp/residual-repeat3.txt \
+		| xargs -I{} printf '   {} assertions passed at three draws an instant (full output: /tmp/residual-repeat3.txt)\n'
+	pass "every codec check, drawn three times an instant"
+else
+	grep FAIL /tmp/residual-repeat3.txt | head -12 | sed 's/^/   /'
+	fail "a check failed at --repeat 3 -- see /tmp/residual-repeat3.txt"
+fi
 
 step "sweep"
 if python3 tools/sweep.py --binary "$RSTEST" > /tmp/residual-sweep.txt 2>&1; then
@@ -344,9 +371,11 @@ if [ "$(uname)" = "Darwin" ] && [ -d "$BUNDLE" ]; then
 	[ "$ident" = "com.stoatworks.ffgl.residual" ] \
 		&& pass "CFBundleIdentifier is $ident" \
 		|| fail "CFBundleIdentifier is '$ident', expected com.stoatworks.ffgl.residual"
-	[ "$version" = "0.1.0" ] \
+	# The project's own version, so a release bump can't leave this behind.
+	want=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\)$/\1/p' CMakeLists.txt | head -1)
+	[ -n "$want" ] && [ "$version" = "$want" ] \
 		&& pass "CFBundleVersion is $version" \
-		|| fail "CFBundleVersion is '$version', expected 0.1.0"
+		|| fail "CFBundleVersion is '$version', expected '$want' (CMakeLists.txt)"
 
 	step "codesign"
 	tmp=$(mktemp -d)
@@ -391,6 +420,22 @@ fi
 
 step "bench (for the record, not pass/fail)"
 "$RSTEST" --bench --frames 60 2>&1 | sed -n '2,7p' | sed 's/^/   /'
+
+# ---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+# ---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	pass "presets/arena/**.xml agrees with presets/arena.json"
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
 
 printf '\n'
 if [ "$failures" -eq 0 ]; then

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Residual
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -83,12 +83,21 @@ add_library(residual_core OBJECT
     source/StoatworksAboutParams.h
     source/Residual.h
     source/Residual.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(residual_core PUBLIC source)
 target_link_libraries(residual_core PUBLIC ffgl::sdk)
 target_compile_definitions(residual_core PUBLIC RESIDUAL_VERSION="${PROJECT_VERSION}")
 set_target_properties(residual_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# RS01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(residual_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" RS01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK
 # links GLEW privately, so consumers need it too -- for the include path and
@@ -174,4 +183,9 @@ if(RESIDUAL_BUILD_TOOLS AND APPLE)
     add_test(NAME resize    COMMAND rstest --resize)
     add_test(NAME onset     COMMAND rstest --onset)
     add_test(NAME negative  COMMAND rstest --negative)
+    add_test(NAME repeats   COMMAND rstest --repeats)
+    add_test(NAME glstate   COMMAND rstest --glstate)
+    add_test(NAME construct COMMAND rstest --construct)
+    add_test(NAME alpha     COMMAND rstest --alpha)
+    add_test(NAME repeat3   COMMAND rstest --vectors --lossless --mosh --gop --drift --resize --onset --repeat 3)
 endif()

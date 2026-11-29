@@ -676,8 +676,18 @@ void main()
 	//texel from either boundary, so the floor is never in doubt.
 	ivec2 p = clampTo( ivec2( floor( uv * vec2( ImageSize ) ) ), ImageSize );
 
+	//An effect's picture is PREMULTIPLIED, in and out, and alpha is not
+	//coded: the decoded frame carries the current source's alpha. Colour the
+	//codec left where that alpha is lower -- the old picture a mosh carries
+	//into a keyed clip's transparency, or quantisation ringing past its edge
+	//-- would be light added to whatever is under the layer. No channel is
+	//let past its alpha, so an opaque pixel is untouched and a transparent
+	//one stays transparent. In integers, before the one conversion.
+	uvec4 d = texelFetch( Decoded, p, 0 );
+	d.rgb   = min( d.rgb, uvec3( d.a ) );
+
 	vec4 src = vec4( texelFetch( Source, p, 0 ) ) / 255.0;
-	vec4 dec = vec4( texelFetch( Decoded, p, 0 ) ) / 255.0;
+	vec4 dec = vec4( d ) / 255.0;
 	vec4 c   = mix( src, dec, MixAmount );
 
 	if( ShowVectors == 1 )

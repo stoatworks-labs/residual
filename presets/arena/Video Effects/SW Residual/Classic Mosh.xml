@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Classic Mosh" uniqueId="RS01" className="SW Residual">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Residual" type="DryWetEffect" uniqueTypeId="RS01" uniqueId="1420650151027" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Residual" type="FFGLEffect" uniqueTypeId="RS01" uniqueId="8705222641808" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Block Size" T="FLOAT" default="1" value="1" storeChoices="0"/>
+        <Param name="Half Pel" T="BOOL" default="0" value="0"/>
+        <ParamRange name="GOP" T="DOUBLE" default="30" value="30">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Scene Cut" T="BOOL" default="1" value="1"/>
+        <ParamRange name="Scene Threshold" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Q" T="DOUBLE" default="0.30000001192092896" value="0.30000001192092896">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Residual Gain" T="DOUBLE" default="0.5" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Chroma Q" T="DOUBLE" default="0.4000000059604645" value="0.4000000059604645">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Drop I" T="FLOAT" default="0" value="2" storeChoices="0"/>
+        <ParamRange name="Vector Hold" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Vector Scale" T="DOUBLE" default="0.25" value="0.25">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="RS01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

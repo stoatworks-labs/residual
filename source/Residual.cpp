@@ -1,6 +1,9 @@
 #include "Residual.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
+#include "GLState.h"
 #include "Shaders.h"
 
 #include <algorithm>
@@ -90,15 +93,25 @@ constexpr int kChunkSide = 9;
 } // namespace
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	residual::diag::init();
+	residual::diag::info( message );
+}
+} // namespace
+
 Residual::Residual()
 {
 	SetMinInputs( 1 );
 	SetMaxInputs( 1 );
 
-	//The clock is recorded for the log and used for nothing. Declared
-	//supported all the same, as every sibling does: it costs nothing and a
-	//host that keys buffer delivery to it is not something to find out about
-	//in a show.
+	//The clock tells a repeated draw of one instant from a new instant, and
+	//goes in the log; the codec itself counts frames. See the header.
 	SetTimeSupported( true );
 
 	//---------------------------------------------------------------------
@@ -202,12 +215,22 @@ Residual::Residual()
 
 	FFGLLog::LogToHost( "Created Residual effect" );
 
+	//Cheap: no disk until the first line logged, which is InitGL's. A host
+	//instantiates against a deadline; see Diag.cpp.
 	diag::init();
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
 FFResult Residual::InitGL( const FFGLViewportStruct* vp )
 {
+	//The quad's set-up binds and then ZEROES the vertex array and the array
+	//buffer; the host gets its own back.
+	const HostGLState hostState;
+
 	//The GL strings first, and unconditionally: when a shader will not compile
 	//it is almost always the driver or the GL version, and knowing which
 	//machine reported what is most of the diagnosis.
@@ -281,6 +304,8 @@ FFResult Residual::InitGL( const FFGLViewportStruct* vp )
 	framesSinceIntra = 0;
 	holdRemaining    = 0;
 	frameCount       = 0;
+	drawTimeValid    = false;
+	repeatRun        = 0;
 
 	//Use base-class init as the success result so it retains the viewport.
 	return CFFGLPlugin::InitGL( vp );
@@ -579,11 +604,25 @@ FFResult Residual::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	const int width  = static_cast< int >( picture.Width );
 	const int height = static_cast< int >( picture.Height );
 
-	//The host's viewport, read before anything of ours changes it. Every
-	//pass here sizes its own viewport, and the composite draws to the host's
-	//framebuffer, which has no buffer of ours to size itself from.
-	GLint hostViewport[ 4 ] = { 0, 0, 0, 0 };
-	glGetIntegerv( GL_VIEWPORT, hostViewport );
+	//The host's state, put back however this returns -- and the host's
+	//viewport, read before anything of ours changes it. Every pass here sizes
+	//its own viewport, and the composite draws to the host's framebuffer,
+	//which has no buffer of ours to size itself from.
+	const HostGLState hostState;
+	const GLint* hostViewport = hostState.Viewport();
+
+	//---------------------------------------------------------------------
+	// The same instant again: the preview, the output or a thumbnail. Show
+	// the frame this instant already decoded and code nothing -- see the
+	// header. Refresh, a Drop I selection and the spectrum wait for the next
+	// instant.
+	//---------------------------------------------------------------------
+	if( isRepeat( width, height ) )
+	{
+		++repeatsSeen;
+		composite( pGL->HostFBO, hostViewport );
+		return FF_SUCCESS;
+	}
 
 	//---------------------------------------------------------------------
 	// What the controls say.
@@ -605,6 +644,9 @@ FFResult Residual::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	bool referenceLost = false;
 	if( !ensureBuffers( width, height, blockSize, levels, referenceLost ) )
 	{
+		//Whatever was half-reallocated is no reference, and no last frame
+		//for a repeat to show.
+		referenceValid = false;
 		diag::error( "could not allocate the codec's buffers at " + std::to_string( width ) + "x"
 		             + std::to_string( height ) );
 		return FF_FAIL;
@@ -804,41 +846,73 @@ FFResult Residual::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	//---------------------------------------------------------------------
 	// 9. To the host.
 	//---------------------------------------------------------------------
-	{
-		glBindFramebuffer( GL_FRAMEBUFFER, pGL->HostFBO );
-		glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
-
-		ScopedShaderBinding shader( compositeShader.GetGLID() );
-		bindTexture( 0, source[ cur ].Texture() );
-		bindTexture( 1, decoded[ cur ].Texture() );
-		bindTexture( 2, vectors[ 0 ].Texture() );
-		compositeShader.Set( "Source", 0 );
-		compositeShader.Set( "Decoded", 1 );
-		compositeShader.Set( "Vectors", 2 );
-		setIVec2( compositeShader, "ImageSize", width, height );
-		compositeShader.Set( "Block", blockSize );
-		compositeShader.Set( "Scale", scale );
-		compositeShader.Set( "MixAmount", std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) );
-		compositeShader.Set( "ShowVectors", params[ PT_SHOW_VECTORS ] >= 0.5f ? 1 : 0 );
-		quad.Draw();
-	}
-
-	for( int unit = 4; unit >= 0; --unit )
-		bindTexture( unit, 0 );
+	composite( pGL->HostFBO, hostViewport );
 
 	referenceValid = true;
+	drawTime       = hostTime;
+	drawTimeValid  = clockSeen;
 
 	if( ++frameCount == 60 )
 	{
 		//Once. The clock's unit is not used for anything here, but what a
 		//host sends is worth a line for whoever does need it next.
-		diag::info( "frame 60: host time=" + std::to_string( hostTime ) + " picture="
+		diag::info( "frame 60: host time=" + std::to_string( hostTime ) + " (" + std::to_string( repeatsSeen )
+		            + " repeated draws so far) picture="
 		            + std::to_string( width ) + "x" + std::to_string( height ) + " blocks="
 		            + std::to_string( blocksX ) + "x" + std::to_string( blocksY ) + " meanSad="
 		            + std::to_string( meanSad ) );
 	}
 
 	return FF_SUCCESS;
+}
+
+//---------------------------------------------------------------------------
+bool Residual::isRepeat( int width, int height )
+{
+	//Nothing coded yet, no clock to compare, or a different picture: a frame.
+	if( !repeatGuardForTest || !clockSeen || !drawTimeValid || !referenceValid || width != pictureWidth
+	    || height != pictureHeight )
+	{
+		repeatRun = 0;
+		return false;
+	}
+
+	//In the host's own units: a repeat restates the time exactly, and a real
+	//frame moves it by far more than this in seconds or in milliseconds.
+	const double moved = hostTime - drawTime;
+	if( moved < 0.0 || moved >= kRepeatSeconds )
+	{
+		repeatRun = 0;
+		return false;
+	}
+
+	//Counted to one past the limit and no further, so a clock stopped for
+	//good cannot overflow the count -- and from there every draw is a frame.
+	if( repeatRun <= kMaxRepeats )
+		++repeatRun;
+	return repeatRun <= kMaxRepeats;
+}
+
+void Residual::composite( GLuint hostFbo, const GLint* hostViewport )
+{
+	glBindFramebuffer( GL_FRAMEBUFFER, hostFbo );
+	glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
+
+	ScopedShaderBinding shader( compositeShader.GetGLID() );
+	bindTexture( 0, source[ current ].Texture() );
+	bindTexture( 1, decoded[ current ].Texture() );
+	bindTexture( 2, vectors[ 0 ].Texture() );
+	compositeShader.Set( "Source", 0 );
+	compositeShader.Set( "Decoded", 1 );
+	compositeShader.Set( "Vectors", 2 );
+	setIVec2( compositeShader, "ImageSize", pictureWidth, pictureHeight );
+	//The grid the vectors were found on, which a Block Size change between
+	//two draws of one instant has not reached yet.
+	compositeShader.Set( "Block", blockSizeWas );
+	compositeShader.Set( "Scale", controls::VectorScale( params[ PT_VECTOR_SCALE ] ) );
+	compositeShader.Set( "MixAmount", std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) );
+	compositeShader.Set( "ShowVectors", params[ PT_SHOW_VECTORS ] >= 0.5f ? 1 : 0 );
+	quad.Draw();
 }
 
 //---------------------------------------------------------------------------
@@ -888,6 +962,8 @@ FFResult Residual::DeInitGL()
 	blocksX        = 0;
 	blocksY        = 0;
 	holdRemaining  = 0;
+	drawTimeValid  = false;
+	repeatRun      = 0;
 
 	return FF_SUCCESS;
 }
@@ -961,10 +1037,11 @@ FFResult Residual::SetTextParameter( unsigned int index, const char* value )
 
 FFResult Residual::SetTime( double time )
 {
-	//Recorded for the log at frame 60 and for nothing else. A jump backwards
-	//-- a clip retrigger -- changes nothing here on purpose; see Onset.h.
-	lastHostTime = hostTime;
-	hostTime     = time;
+	//Compared by the next draw to tell a repeat from a new instant, and logged
+	//at frame 60. A jump backwards -- a clip retrigger -- is a new instant and
+	//otherwise changes nothing here on purpose; see Onset.h.
+	hostTime  = time;
+	clockSeen = true;
 	return FF_SUCCESS;
 }
 

@@ -46,9 +46,19 @@
 
 	------------------------------------------------------------- the clock
 
-	Nothing here uses the host's clock for anything but a line in the log. The
-	onset detector counts frames. See Onset.h for why that is a choice and not
-	an omission.
+	The host's clock is used for one thing besides a line in the log: telling a
+	NEW instant from the same one drawn again. Resolume draws each instant two
+	or more times (the preview, the output, thumbnails) with SetTime restating
+	the same time, and a codec that stepped per call coded the same picture
+	again as a P-frame: the GOP, Vector Hold and the onset detector's counts
+	ran two or three times as fast, a held vector field moved the picture that
+	many times per instant, the closed loop healed or drifted that much faster,
+	and the preview and the output disagreed. A repeat now composites the last
+	decoded frame and changes nothing (`rstest --repeats`, `--repeat N`). The
+	unit does not matter: a repeat restates the time exactly, and a real frame
+	moves a millisecond clock by ~16 and a seconds one by ~0.016, both far past
+	kRepeatSeconds. Everything else counts frames; see Onset.h for why that is
+	a choice and not an omission.
 */
 class Residual : public CFFGLPlugin
 {
@@ -187,6 +197,14 @@ public:
 		readbackForTest = readback;
 	}
 
+	/// Count every draw as a new frame, as before repeats were detected: a
+	/// take drawn three times per instant must then differ from one drawn
+	/// once. --negative's eighth control.
+	void SetRepeatGuardForTest( bool guard )
+	{
+		repeatGuardForTest = guard;
+	}
+
 private:
 	/// Bring every buffer to this frame's shape. Returns false if GL refused;
 	/// sets `referenceLost` if the decoded frame was reallocated.
@@ -201,6 +219,14 @@ private:
 	/// Refresh trigger, the Drop I latch and whether there is a reference at
 	/// all. Records why in the lastXxx fields.
 	bool decideIntra( bool referenceLost, bool estimated, double meanSad );
+
+	/// Is this draw the instant the last one coded, drawn again? Updates the
+	/// run of repeats; see kRepeatSeconds.
+	bool isRepeat( int width, int height );
+
+	/// The decoded frame (or a mix with the source, and the vector overlay)
+	/// to the host's framebuffer and viewport.
+	void composite( GLuint hostFbo, const GLint* hostViewport );
 
 	void releaseBuffers();
 
@@ -269,16 +295,33 @@ private:
 
 	residual::audio::Onset onset;
 
-	bool openLoopForTest = false;
-	bool tieBreakForTest = true;
-	bool readbackForTest = true;
+	bool openLoopForTest    = false;
+	bool tieBreakForTest    = true;
+	bool readbackForTest    = true;
+	bool repeatGuardForTest = true;
 
 	//-----------------------------------------------------------------------
-	// The host's clock, recorded and logged, used for nothing else.
+	// The host's clock: logged, and compared to tell a repeat from a frame.
+	//
+	// A draw whose host time moved by less than kRepeatSeconds (and not
+	// backwards) since the last CODED draw is the same instant again: it
+	// composites the last decoded frame and moves nothing -- not the GOP, the
+	// hold, the latch, the detector, the reference, nor drawTime itself, so a
+	// run of tiny steps cannot creep forward into looking like a new instant.
+	// More than kMaxRepeats in a row is a clock that has stopped, and every
+	// draw codes a frame again until it moves. A host that never calls
+	// SetTime never repeats. The fleet's numbers.
 	//-----------------------------------------------------------------------
-	double hostTime     = -1.0;
-	double lastHostTime = -1.0;
-	int frameCount      = 0;
+	static constexpr double kRepeatSeconds = 0.0005;
+	static constexpr int kMaxRepeats       = 8;
+
+	double hostTime    = -1.0;
+	bool clockSeen     = false;///< SetTime has been called at least once
+	double drawTime    = 0.0;  ///< the host time of the last coded draw
+	bool drawTimeValid = false;///< and whether there was a clock to read then
+	int repeatRun      = 0;    ///< repeats in a row, counted to kMaxRepeats + 1
+	unsigned long long repeatsSeen = 0;///< for the log: how often this host draws an instant again
+	int frameCount     = 0;
 
 	float params[ PT_COUNT ] = {};
 
