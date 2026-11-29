@@ -167,7 +167,7 @@ Each check, one line each:
   and recalled exactly through REST, `arena_presets.py check`; drawn as stills,
   not checked moving). The repeat guard, GL state, alpha clamp and constructor
   fixes are proven by the harness, not in Arena. v0.1.1 on Windows:
-  WINDOWS_PENDING.
+  loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 - v0.1.0 was never loaded into Resolume on macOS. The Windows CI build of v0.1.0 passed the
   Arena gate 8 of 9 on win-lab (Arena 7.27.1, llvmpipe) on 2026-09-23; the ninth read
   Search Range, Half Pel, Scene Cut, Scene Threshold and Drop I dead on the gate's

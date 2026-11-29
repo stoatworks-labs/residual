@@ -7,7 +7,7 @@ what datamosh is. C++17 + GLSL 4.10, CMake, universal macOS `.bundle` and a
 Windows `.dll`. MIT. Home `github.com/stoatworks-labs/residual`, released v0.1.0.
 **v0.1.1** adds six Arena-native presets (below) and the fixes under "Resolume's
 habits, found for v0.1.1" in the traps. On macOS Resolume has only checked its
-presets; v0.1.1 on Windows: WINDOWS_PENDING.
+presets; v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 
 `CLAUDE.md` is the command reference — build, render, verify. This file is the
 *why*: read it before touching the motion search, the colour transform, the GOP
@@ -574,7 +574,7 @@ depends on and the others do not. Reverted; nothing left behind.
 - **v0.1.1 in Resolume on macOS: only the presets.** The repeat guard,
   `HostGLState`, the alpha clamp and the quiet constructor are proven by the
   harness against what Arena 7.29 does, not watched in Arena. v0.1.1 on Windows:
-  WINDOWS_PENDING.
+  loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 - **v0.1.0 was never loaded into Resolume on macOS.** On Windows, v0.1.0's CI build passed
   the fleet Arena gate 8 of 9 in Arena 7.27.1 on llvmpipe (2026-09-23): it loads,
   registers as `SW Residual` / `RS01` / effect, all 22 host controls match the
@@ -682,7 +682,7 @@ Ledger key `RS01`.
 - In Arena 7.29 on macOS all six were listed and recalled exactly
   (`arena_presets.py check`) and drawn as stills on a test picture
   (`arena_presets.py shots`), never watched moving. A still says almost nothing
-  about a codec: no motion, no cut. v0.1.1 on Windows: WINDOWS_PENDING.
+  about a codec: no motion, no cut. v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 
 ---
 

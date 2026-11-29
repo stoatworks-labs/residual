@@ -29,7 +29,7 @@ motion ever since.*
 > Arena's REST API, and each was drawn there as a still on a test picture, never watched moving.
 > Beyond that, the one host it's run in is the fleet's own test host, `oxbow`, for 120 frames.
 > On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Five controls that need motion or a scene cut to act on (Search Range, Half Pel, Scene Cut, Scene Threshold and Drop I) couldn't be shown moving there on a still picture.
-> v0.1.1 on Windows: WINDOWS_PENDING.
+> v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -442,7 +442,7 @@ state aside while it codes and hands it all back as it found it.
   recalled exactly and drawn as stills through its REST API. Nobody has driven the controls by
   hand in a host or watched it moving there, so how the four groups, the dropdowns, the button
   and the audio picker present in the inspector is untested, and v0.1.1's fixes are proven by
-  the harness, not in Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
+  the harness, not in Resolume. v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 - **Colour is coded at full resolution**, not the 4:2:0 real codecs use, so the chroma-block look
   of an H.264 mosh isn't here yet.
 - **No B-frames, no deblocking filter, no rate control**, on purpose: a mosh doesn't need

@@ -7,7 +7,7 @@
 > listed and each recalls exactly through Arena's REST API, and each was drawn there as a still on
 > a test picture, never watched moving. On Windows, a build of v0.1.0 loads, registers and renders
 > in Resolume Arena 7.27.1 with every control as declared, on software rendering. v0.1.1 on
-> Windows: WINDOWS_PENDING. What's been measured, and how, is under [Status](#status).
+> Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range). What's been measured, and how, is under [Status](#status).
 
 Datamosh for Resolume Arena and Avenue, built as a working video codec so that it can go wrong
 properly.
@@ -254,7 +254,7 @@ Where it stands:
   Drop I as dead, because the gate holds a still picture, and a codec's motion search and
   scene-cut detector have nothing to find in one: no motion and no cut. `tools/sweep.py`,
   which feeds in moving pictures and cuts, shows all five are live. Software rendering says
-  nothing about a GPU or about speed. v0.1.1 on Windows: WINDOWS_PENDING.
+  nothing about a GPU or about speed. v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 - 325 assertions across thirteen check suites, all passing (`tools/verify.sh`), and the seven
   codec suites again with every frame drawn three times, as Resolume draws it (283 more). The
   first nine suites also pass in CI on GitHub's GPU-less macOS runner; v0.1.1's four new ones
