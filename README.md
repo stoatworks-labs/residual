@@ -256,10 +256,10 @@ Where it stands:
   which feeds in moving pictures and cuts, shows all five are live. Software rendering says
   nothing about a GPU or about speed. v0.1.1 on Windows: loads, registers and renders in Arena 7.27.1 on win-lab (Mesa llvmpipe) with every control as declared, and all 6 presets are listed and recall exactly; its one failed check, Block Size, is the gate's still picture (no motion for the blocks to follow, as with Search Range).
 - 325 assertions across thirteen check suites, all passing (`tools/verify.sh`), and the seven
-  codec suites again with every frame drawn three times, as Resolume draws it (283 more). The
-  first nine suites also pass in CI on GitHub's GPU-less macOS runner; v0.1.1's four new ones
-  haven't run there yet. Every tolerance is a lattice (one code value, one block, or none at
-  all), and eight negative controls prove the checks can fail. Change one character in the
+  codec suites again with every frame drawn three times, as Resolume draws it (283 more). All
+  of it also passes in CI on GitHub's GPU-less macOS runner, the three-draw run included. Every
+  tolerance is a lattice (one code value, one block, or none at all), and eight negative
+  controls prove the checks can fail. Change one character in the
   shipped predict shader and `--mosh` fails in all six cases. The audit of every check is in
   `AGENTS.md`.
 - **The headline results.** With the I-frame dropped and the residual at zero, the decoded

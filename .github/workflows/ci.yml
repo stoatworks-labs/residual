@@ -53,10 +53,13 @@ jobs:
         # ONE core (user time equals wall time), and the runner has three, so
         # one at a time left two idle: v0.1.1's fourteen entries took about 46
         # minutes in a row on the 2026-11-29 runner and hit the old 40-minute
-        # cap inside repeat3, with nothing failed. In parallel the run is about
-        # as long as repeat3 alone, ~20 minutes, which CMakeLists starts first.
-        # Each process peaks under 80 MB. The cap is the one-at-a-time worst
-        # case with room, not the expected time.
+        # cap inside repeat3, with nothing failed. In parallel the run is as
+        # long as repeat3 alone, which CMakeLists starts first: 27 minutes on
+        # 2026-11-30 (5db472b), all fourteen passing. Three at once are not
+        # three times faster -- each entry ran 1.4 to 2.1 times slower than it
+        # does alone on that runner -- but the run is still well inside the
+        # cap. Each process peaks under 80 MB. The cap is the one-at-a-time
+        # worst case with room, not the expected time.
         timeout-minutes: 60
         run: ctest --test-dir build --output-on-failure --parallel "$(sysctl -n hw.ncpu)"
 

@@ -174,10 +174,12 @@ Each check, one line each:
   still picture, and `tools/sweep.py` proves them live.
 - No 4:2:0 chroma subsampling (Co/Cg are coded at full resolution with their own
   quantiser), no B-frames, no Preset control, no OpenFX port. The browser demo is below.
-- Never run on Intel. CI runs the nine suites and the sweep on GitHub's GPU-less
-  macOS runner (Apple's software rasteriser), green; the plugin also rendered on
-  llvmpipe in the Arena gate. v0.1.1's new ctest entries (`repeats`, `glstate`,
-  `construct`, `alpha`, `repeat3`) haven't run in CI yet.
+- Never run on Intel. CI runs all fourteen ctest entries and the sweep on
+  GitHub's GPU-less macOS runner (Apple's software rasteriser), green since
+  2026-11-30 (5db472b); the plugin also rendered on llvmpipe in the Arena gate.
+  The entries run in parallel, `repeat3` first (its COST in CMakeLists): one at
+  a time they need about 46 minutes there, because the rasteriser draws on one
+  core, and they hit the step's old 40-minute cap with nothing failed.
 
 ## Diagnostics
 

@@ -587,11 +587,18 @@ depends on and the others do not. Reverted; nothing left behind.
   own `oxbow` host. How the parameters *present* on macOS — four groups, two
   dropdowns, three integer sliders, a button and an audio picker — is untested, and so is what Resolume does with
   an FFT buffer parameter on a plugin that also declares `SetTimeSupported`.
-- **Never run on Intel.** CI runs all nine check suites and the sweep on
-  GitHub's GPU-less macOS runner, on Apple's software rasteriser, and they pass
-  there; the plugin also rendered on llvmpipe in the Arena gate. From v0.1.1
-  ctest also lists `repeats`, `glstate`, `construct`, `alpha` and `repeat3`;
-  they haven't run in CI yet.
+- **Never run on Intel.** CI runs all fourteen ctest entries (the thirteen
+  check suites and `repeat3`) and the sweep on GitHub's GPU-less macOS runner,
+  on Apple's software rasteriser, and they pass there (2026-11-30, 5db472b);
+  the plugin also rendered on llvmpipe in the Arena gate. The rasteriser draws
+  on one core, so one entry at a time took about 46 minutes on the 2026-11-29
+  runner and hit the step's 40-minute cap inside `repeat3` with nothing
+  failed. CI now runs them with `ctest --parallel` at the core count, `repeat3`
+  first (a COST in CMakeLists): 27 minutes, `repeat3` 1,624 s of it, each
+  entry 1.4 to 2.1 times slower than alone. `repeat3` costs what the seven
+  codec checks cost at one draw, because a repeated draw is the repeat guard's
+  composite and nothing else (on this Mac's software renderer: 271 s at three
+  draws, 291 s at one).
 - **Resolume's 64 spectrum bins have never been measured.** The onset detector
   sums positive flux over all of them, so it does not depend on which bin is
   which — but its floor and margin were tuned on a synthetic spectrum and will
