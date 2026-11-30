@@ -46,9 +46,19 @@ jobs:
         # learned that the hard way in September 2026.
         #
         # --transform needs no GL at all and would still pass on a runner where
-        # creating a context fails outright, so ctest runs it first.
-        timeout-minutes: 40
-        run: ctest --test-dir build --output-on-failure
+        # creating a context fails outright, so it is listed first and starts
+        # in the first batch.
+        #
+        # In parallel, one entry per core. Apple's software rasteriser draws on
+        # ONE core (user time equals wall time), and the runner has three, so
+        # one at a time left two idle: v0.1.1's fourteen entries took about 46
+        # minutes in a row on the 2026-11-29 runner and hit the old 40-minute
+        # cap inside repeat3, with nothing failed. In parallel the run is about
+        # as long as repeat3 alone, ~20 minutes, which CMakeLists starts first.
+        # Each process peaks under 80 MB. The cap is the one-at-a-time worst
+        # case with room, not the expected time.
+        timeout-minutes: 60
+        run: ctest --test-dir build --output-on-failure --parallel "$(sysctl -n hw.ncpu)"
 
       - name: Controls
         # At 320x180, which is what the sweep runs at everywhere: the question

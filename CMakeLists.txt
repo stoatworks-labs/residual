@@ -188,4 +188,9 @@ if(RESIDUAL_BUILD_TOOLS AND APPLE)
     add_test(NAME construct COMMAND rstest --construct)
     add_test(NAME alpha     COMMAND rstest --alpha)
     add_test(NAME repeat3   COMMAND rstest --vectors --lossless --mosh --gop --drift --resize --onset --repeat 3)
+    # repeat3 is the seven codec checks over again, and a repeated draw costs
+    # almost nothing, so it takes about as long as those seven together: the
+    # longest entry by far. Under `ctest --parallel` (CI) it has to start
+    # first, or it starts last and the run waits for it alone.
+    set_tests_properties(repeat3 PROPERTIES COST 1000)
 endif()
